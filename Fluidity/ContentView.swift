@@ -37,15 +37,15 @@ struct ContentView: View {
     private var progressTitle: String {
         switch phase {
         case .kaslr:
-            return "Defeating KASLR…"
+            return "绕过 KASLR…"
         case .exploit:
-            return "Running exploit…"
+            return "执行内核利用…"
         case .find:
-            return "Finding SpringBoard…"
+            return "查找 SpringBoard…"
         case .remote, .remote2:
-            return "Applying settings…"
+            return "应用中…"
         case .remote3:
-            return "Finishing…"
+            return "收尾…"
         default:
             return ""
         }
@@ -53,19 +53,19 @@ struct ContentView: View {
 
     private var actionButtonTitle: String {
         if isRunning { return progressTitle }
-        if phase == .failed { return "Try Again" }
-        if phase == .done { return "Apply Again" }
-        return "Apply to SpringBoard"
+        if phase == .failed { return "重试" }
+        if phase == .done { return "再次应用" }
+        return "应用到 SpringBoard"
     }
 
     private var statusText: String {
         switch phase {
         case .idle:
-            return "Ready."
+            return "就绪。"
         case .failed:
-            return "Failed — reboot if retrying does not work."
+            return "失败 —— 重试无效请重启设备。"
         case .done:
-            return "Applied. You can change values and apply again without rebooting."
+            return "已应用。可修改数值后再次应用，无需重启。"
         default:
             return progressTitle
         }
@@ -93,7 +93,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Fluidity")
                             .font(.title2.weight(.bold))
-                        Text("Live SpringBoard animation speed")
+                        Text("实时调整 SpringBoard 动画速度")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -103,30 +103,30 @@ struct ContentView: View {
 
             if !supported {
                 Section {
-                    Label("Unsupported device or build", systemImage: "exclamationmark.triangle.fill")
+                    Label("不支持的设备或系统版本", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Fluidity supports iPhone19,4 / 24A94425, iPhone19,2 / 24A446, iPhone18,1 / 24B156 and iPhone17,2 / 24A446.")
+                    Text("Fluidity 支持 iPhone19,4 / 24A94425、iPhone19,2 / 24A446、iPhone18,1 / 24B156 和 iPhone17,2 / 24A446。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Compatibility")
+                    Text("兼容性")
                 }
             }
 
             Section {
-                Toggle("Enable", isOn: $enabled)
+                Toggle("启用", isOn: $enabled)
                     .disabled(isRunning)
 
-                speedSlider(title: "Open Animation Speed", value: $openSpeed)
+                speedSlider(title: "打开动画速度", value: $openSpeed)
 
-                speedSlider(title: "Close Animation Speed", value: $closeSpeed)
+                speedSlider(title: "关闭动画速度", value: $closeSpeed)
 
-                Toggle("Sync Home Screen & Wallpaper", isOn: $syncHome)
+                Toggle("同步主屏幕与壁纸", isOn: $syncHome)
                     .disabled(isRunning || !enabled)
             } header: {
-                Text("App Animation Speed")
+                Text("App 动画速度")
             } footer: {
-                Text("1.00 = stock. Lower values make app open/close animations slower and smoother; higher values make them faster. Values are saved automatically.")
+                Text("1.00 = 原始值。数值越小，App 打开/关闭动画越慢越顺滑；越大越快。数值自动保存。")
             }
 
             Section {
@@ -146,11 +146,11 @@ struct ContentView: View {
                 .controlSize(.large)
                 .disabled(isRunning || !supported)
             } footer: {
-                Text("Applies live to SpringBoard via RemoteCall without respring. You can re-apply while Fluidity remains open; if a later apply fails, reboot and try again.")
+                Text("通过 RemoteCall 实时应用到 SpringBoard，无需注销。可多次应用；若之后失败，请重启后再试。")
             }
 
             if phase != .idle {
-                Section("Status") {
+                Section("状态") {
                     HStack(spacing: 8) {
                         if phase == .failed {
                             Image(systemName: "xmark.circle.fill")
@@ -173,26 +173,26 @@ struct ContentView: View {
                     logExists = FileManager.default.fileExists(atPath: logFileURL.path)
                     showLog = true
                 } label: {
-                    Label("View Log", systemImage: "doc.text.magnifyingglass")
+                    Label("查看日志", systemImage: "doc.text.magnifyingglass")
                 }
                 if logExists {
                     ShareLink(item: logFileURL) {
-                        Label("Export Log", systemImage: "square.and.arrow.up")
+                        Label("导出日志", systemImage: "square.and.arrow.up")
                     }
                 }
             } header: {
-                Text("Log")
+                Text("日志")
             } footer: {
-                Text("Documents/Fluidity.log is flushed after every line. Export it after a failed apply or a reboot — it stays on disk across reboots.")
+                Text("每写一行都会刷盘到 Documents/Fluidity.log。应用失败或重启后可直接导出，日志跨重启保留。")
             }
 
             Section {
-                Toggle("Diagnostic: stop after kernel r/w", isOn: $diagStopAfterKRW)
+                Toggle("诊断：内核读写完成后停止", isOn: $diagStopAfterKRW)
                     .disabled(isRunning)
             } header: {
-                Text("Diagnostics")
+                Text("诊断")
             } footer: {
-                Text("For testing only: runs KASLR + the kernel read/write primitive, then stops before RemoteCall. The log is written to Documents/Fluidity.log after every line so it survives a panic.")
+                Text("仅用于测试：完成 KASLR + 内核读写后停止，不进入 RemoteCall。日志逐行写入 Documents/Fluidity.log，panic 也不会丢。")
             }
         }
         .navigationTitle("Fluidity")
@@ -290,9 +290,9 @@ private struct LogView: View {
             Group {
                 if logText.isEmpty {
                     ContentUnavailableView(
-                        "No Log Yet",
+                        "暂无日志",
                         systemImage: "doc.text",
-                        description: Text("Run an apply to generate logs.")
+                        description: Text("运行一次应用后才会生成日志。")
                     )
                 } else {
                     ScrollView {
@@ -304,17 +304,17 @@ private struct LogView: View {
                     }
                 }
             }
-            .navigationTitle("Fluidity Log")
+            .navigationTitle("Fluidity 日志")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     ShareLink(item: logFileURL) {
-                        Label("Export", systemImage: "square.and.arrow.up")
+                        Label("导出", systemImage: "square.and.arrow.up")
                     }
                     .disabled(logText.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
+                    Button("完成") {
                         dismiss()
                     }
                 }
