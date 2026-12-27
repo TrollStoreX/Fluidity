@@ -137,9 +137,11 @@ void FluidityApplyAnimationSpeed(BOOL enabled, double openSpeed,
             @"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
 
-        // Diagnostic: prove the bulk-read path with a word whose value is
-        // known (the Mach-O magic at the kernel base).
-        {
+        // Diagnostic mode only: prove the bulk-read path with a word whose
+        // value is known (the Mach-O magic at the kernel base). Kept out of
+        // the normal path so it does not open/close a session first.
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:
+                @"diagStopAfterKRW"]) {
             int begin = krw_kread_bulk_session_begin();
             uint64_t magic = 0;
             int readStatus = KRWStatusNotReady;

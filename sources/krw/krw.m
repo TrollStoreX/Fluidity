@@ -1499,7 +1499,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 }
 
 - (void)emit:(NSString *)line {
-    if (_suppressLogging) return;
+    if (_suppressLogging) {
+        // Diagnostic passthrough: RCDBG lines still reach the app log
+        // while the hot path is silenced.
+        if ([line hasPrefix:@"RCDBG "] && _logger) _logger(line);
+        return;
+    }
     NSString *entry = [NSString stringWithFormat:@"%@  %@",
         Timestamp(), line ?: @""];
     [_transcript addObject:entry];
@@ -4988,7 +4993,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         amount = MIN(amount, windowSize - sourceOffset);
         BOOL didRetarget = _bulkReadCurrentData != windowStart;
         [self emit:[NSString stringWithFormat:
-            @"KBULK REQ source=%@ offset=0x%lx amount=0x%lx retarget=%d current=%@",
+            @"RCDBG KBULK REQ source=%@ offset=0x%lx amount=0x%lx retarget=%d current=%@",
             Hex64(windowStart), (unsigned long)sourceOffset,
             (unsigned long)amount, didRetarget,
             Hex64(_bulkReadCurrentData)]];

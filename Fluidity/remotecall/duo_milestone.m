@@ -315,7 +315,7 @@ static void RCDebugLog(NSString *format, ...) {
     va_start(args, format);
     NSString *line = [[NSString alloc] initWithFormat:format arguments:args];
     va_end(args);
-    gRCDuoDebugLogger(line);
+    gRCDuoDebugLogger([@"RCDBG " stringByAppendingString:line]);
 }
 
 BOOL krw_duo_attach_worker_io(RCDuoWorkerIO *io, NSError **error) {
@@ -376,17 +376,24 @@ static BOOL RCRead32(uint64_t address, uint32_t *value,
 }
 
 static BOOL RCReadSessionBegin(NSError **error, NSString *label) {
+    RCDebugLog(@"session-begin request %@", label);
     if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
         NSError *workerError = nil;
         if (RCDuoWorkerIOReadSessionBegin(gRCDuoWorkerIO,
-                                          &workerError)) return YES;
+                                          &workerError)) {
+            RCDebugLog(@"session-begin ok %@ (worker)", label);
+            return YES;
+        }
         if (error) *error = RCError(71, [NSString stringWithFormat:
             @"%@ worker read-session begin failed: %@", label,
             workerError.localizedDescription ?: @"unknown"]);
         return NO;
     }
     int status = krw_kread_bulk_session_begin();
-    if (status == KRWStatusOK) return YES;
+    if (status == KRWStatusOK) {
+        RCDebugLog(@"session-begin ok %@ (local)", label);
+        return YES;
+    }
     if (error) *error = RCError(status, [NSString stringWithFormat:
         @"%@ read-session begin failed: %@", label,
         krw_last_error().length ? krw_last_error() : @"unknown error"]);
