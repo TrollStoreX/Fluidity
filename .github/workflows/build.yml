@@ -1,0 +1,127 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 选择 Xcode（优先 iOS 27 SDK）
+        id: xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          BEST=""
+          for d in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V); do
+            BEST="$d"
+          done
+          # 如果存在带 iOS 27 SDK 的 Xcode，优先选它
+          PICK=""
+          for d in /Applications/Xcode*.app; do
+            [ -d "$d" ] || continue
+            V=$(DEVELOPER_DIR="$d/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)
+            echo "$d -> SDK ${V:-none}"
+            MAJOR="${V%%.*}"
+            if [ -n "$V" ] && [ "${MAJOR:-0}" -ge 27 ] 2>/dev/null; then PICK="$d"; break; fi
+          done
+          if [ -z "$PICK" ]; then PICK="$BEST"; fi
+          echo "PICK=$PICK"
+          echo "DEVELOPER_DIR=$PICK/Contents/Developer" >> "$GITHUB_ENV"
+          echo "picked=$PICK" >> "$GITHUB_OUTPUT"
+
+      - name: 环境信息
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "SDK=$SDK"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          MAJOR=${SDK%%.*}
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "DEPLOY=26.0" >> "$GITHUB_ENV"
+          else
+            echo "DEPLOY=27.0" >> "$GITHUB_ENV"
+          fi
+
+      - name: 编译
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project Fluidity.xcodeproj \
+            -scheme Fluidity \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Fluidity.xcarchive \
+            IPHONEOS_DEPLOYMENT_TARGET=${DEPLOY} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/build.log | tail -n 60
+          if grep -qE '(^|[^A-Za-z])(error|fatal error):' build/build.log; then
+            echo "--- 错误汇总 ---"
+            grep -nE '(^|[^A-Za-z])(error|fatal error):' build/build.log | head -n 60
+            exit 1
+          fi
+
+      - name: 打包 IPA
+        run: |
+          set -euo pipefail
+          APP="build/Fluidity.xcarchive/Products/Applications/Fluidity.app"
+          test -d "$APP"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/Fluidity.app
+          rm -rf build/Payload/Fluidity.app/_CodeSignature
+          codesign --force --sign - --timestamp=none build/Payload/Fluidity.app || true
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Payload/Fluidity.app/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/Payload/Fluidity.app/Info.plist)
+          NAME="Fluidity-${VERSION}-${BUILD}-iphone17.2.ipa"
+          (cd build && zip -qry "$NAME" Payload)
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          shasum -a 256 "build/$NAME"
+          ls -la "build/$NAME"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fluidity-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+
+      - name: 失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build/build.log
+          if-no-files-found: ignore
+
+      - name: 发布 Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}-${{ github.run_number }}
+          name: Fluidity ${{ env.VERSION }} (${{ env.SDK }})
+          body: |
+            Fluidity（Terminus KPF port + iPhone17,2/24A446 target）
+            SDK：${{ env.SDK }}
+            ad-hoc 签名，用 TrollStore / 签名工具重签安装。
+          files: build/*.ipa
