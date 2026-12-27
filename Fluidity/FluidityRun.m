@@ -3,6 +3,9 @@
 #import "remotecall/duo_worker_io.h"
 #import "krw.h"
 
+#import <sys/sysctl.h>
+#import <unistd.h>
+
 static void FluidityLog(NSString *line)
 {
     NSLog(@"[Fluidity] %@", line);
@@ -16,13 +19,33 @@ static void FluidityLog(NSString *line)
                                             attributes:nil];
         handle = [NSFileHandle fileHandleForWritingAtPath:path];
         [handle seekToEndOfFile];
+        char machine[64] = {0}, osv[64] = {0};
+        size_t size = sizeof(machine) - 1;
+        sysctlbyname("hw.machine", machine, &size, NULL, 0);
+        size = sizeof(osv) - 1;
+        sysctlbyname("kern.osversion", osv, &size, NULL, 0);
+        NSString *banner = [NSString stringWithFormat:
+            @"===== %@ %@ %@ boot=%d =====", [NSDate date], @(machine),
+            @(osv), (int)getpid()];
+        NSData *bannerData = [[banner stringByAppendingString:@"\n"]
+            dataUsingEncoding:NSUTF8StringEncoding];
+        @try {
+            [handle writeData:bannerData];
+            fsync(handle.fileDescriptor);
+        } @catch (__unused NSException *exception) {
+        }
     });
 
     NSData *data = [[line stringByAppendingString:@"\n"]
         dataUsingEncoding:NSUTF8StringEncoding];
-    @try {
-        [handle writeData:data];
-    } @catch (__unused NSException *exception) {
+    @synchronized (handle) {
+        @try {
+            [handle writeData:data];
+            // Panics take the device down with no chance to flush userspace
+            // buffers, so every line is forced to disk immediately.
+            fsync(handle.fileDescriptor);
+        } @catch (__unused NSException *exception) {
+        }
     }
 }
 
@@ -113,6 +136,13 @@ void FluidityApplyAnimationSpeed(BOOL enabled, double openSpeed,
         FluidityLog([NSString stringWithFormat:
             @"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
+
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:
+                @"diagStopAfterKRW"]) {
+            FluidityLog(@"diagnostic stop: kernel r/w ready, RemoteCall skipped");
+            report(FluidityPhaseDone);
+            return;
+        }
 
         BOOL passed = RunAnimationSpeed(enabled, openSpeed, closeSpeed,
                                         syncHome, report);

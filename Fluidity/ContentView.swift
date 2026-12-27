@@ -18,10 +18,16 @@ struct ContentView: View {
     @AppStorage("animOpenSpeed") private var openSpeed = 0.70
     @AppStorage("animCloseSpeed") private var closeSpeed = 0.70
     @AppStorage("animSyncHome") private var syncHome = true
+    @AppStorage("diagStopAfterKRW") private var diagStopAfterKRW = false
     @State private var phase: Phase = .idle
     @State private var autoRunsRemaining = 0
     @State private var supported = FluidityIsSupportedDevice()
     @State private var showLog = false
+
+    private var logFileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Fluidity.log")
+    }
 
     private var isRunning: Bool {
         phase != .idle && phase != .done && phase != .failed
@@ -98,7 +104,7 @@ struct ContentView: View {
                 Section {
                     Label("Unsupported device or build", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Fluidity supports iPhone19,4 / 24A94425, iPhone19,2 / 24A446, and iPhone18,1 / 24B156.")
+                    Text("Fluidity supports iPhone19,4 / 24A94425, iPhone19,2 / 24A446, iPhone18,1 / 24B156 and iPhone17,2 / 24A446.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -163,7 +169,19 @@ struct ContentView: View {
                     } label: {
                         Label("View Log", systemImage: "doc.text.magnifyingglass")
                     }
+                    ShareLink(item: logFileURL) {
+                        Label("Export Log", systemImage: "square.and.arrow.up")
+                    }
                 }
+            }
+
+            Section {
+                Toggle("Diagnostic: stop after kernel r/w", isOn: $diagStopAfterKRW)
+                    .disabled(isRunning)
+            } header: {
+                Text("Diagnostics")
+            } footer: {
+                Text("For testing only: runs KASLR + the kernel read/write primitive, then stops before RemoteCall. The log is written to Documents/Fluidity.log after every line so it survives a panic.")
             }
         }
         .navigationTitle("Fluidity")
@@ -277,6 +295,12 @@ private struct LogView: View {
             .navigationTitle("Fluidity Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ShareLink(item: logFileURL) {
+                        Label("Export", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(logText.isEmpty)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") {
                         dismiss()
@@ -287,9 +311,12 @@ private struct LogView: View {
         }
     }
 
-    private func loadLog() {
-        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private var logFileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Fluidity.log")
-        logText = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }
+
+    private func loadLog() {
+        logText = (try? String(contentsOf: logFileURL, encoding: .utf8)) ?? ""
     }
 }
