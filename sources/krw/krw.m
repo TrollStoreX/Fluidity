@@ -4987,6 +4987,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         size_t sourceOffset = (size_t)(cursor - windowStart);
         amount = MIN(amount, windowSize - sourceOffset);
         BOOL didRetarget = _bulkReadCurrentData != windowStart;
+        [self emit:[NSString stringWithFormat:
+            @"KBULK REQ source=%@ offset=0x%lx amount=0x%lx retarget=%d current=%@",
+            Hex64(windowStart), (unsigned long)sourceOffset,
+            (unsigned long)amount, didRetarget,
+            Hex64(_bulkReadCurrentData)]];
         if (didRetarget &&
             ![self setBulkReadDataPointer:windowStart forceExact:NO
                                     phase:@"read" error:error]) {

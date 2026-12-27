@@ -137,6 +137,22 @@ void FluidityApplyAnimationSpeed(BOOL enabled, double openSpeed,
             @"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
 
+        // Diagnostic: prove the bulk-read path with a word whose value is
+        // known (the Mach-O magic at the kernel base).
+        {
+            int begin = krw_kread_bulk_session_begin();
+            uint64_t magic = 0;
+            int readStatus = KRWStatusNotReady;
+            if (begin == KRWStatusOK) {
+                readStatus = krw_kreadbuf(info.kernelBase, &magic,
+                                          sizeof(magic));
+                krw_kread_bulk_session_end();
+            }
+            FluidityLog([NSString stringWithFormat:
+                @"diagnostic kread self-test begin=%d read=%d magic=%#llx",
+                begin, readStatus, magic]);
+        }
+
         if ([[NSUserDefaults standardUserDefaults] boolForKey:
                 @"diagStopAfterKRW"]) {
             FluidityLog(@"diagnostic stop: kernel r/w ready, RemoteCall skipped");

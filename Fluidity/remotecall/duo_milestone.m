@@ -305,6 +305,19 @@ static NSError *RCError(NSInteger code, NSString *message) {
                             userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 
+// Diagnostic logger: set for the duration of a remote-call run so early
+// helpers (RCRead and friends) can report exactly which kernel read is
+// being issued before a panic can take the device down.
+static krw_log_block_t gRCDuoDebugLogger;
+static void RCDebugLog(NSString *format, ...) {
+    if (!gRCDuoDebugLogger) return;
+    va_list args;
+    va_start(args, format);
+    NSString *line = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+    gRCDuoDebugLogger(line);
+}
+
 BOOL krw_duo_attach_worker_io(RCDuoWorkerIO *io, NSError **error) {
     if (!io || io->fd < 0 || !krw_is_ready() ||
         !krw_duo_remotecall_milestone_is_supported()) {
@@ -332,6 +345,7 @@ BOOL krw_duo_worker_io_quarantined(void) {
 
 static BOOL RCRead(uint64_t address, void *value, size_t size,
                    NSError **error, NSString *label) {
+    RCDebugLog(@"RC READ %@ addr=0x%016llx size=%zu", label, address, size);
     if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
         NSError *workerError = nil;
         if (RCDuoWorkerIORead(gRCDuoWorkerIO, address, value, size,
@@ -534,11 +548,14 @@ static BOOL RCResolveProcByPID(pid_t wanted, uint64_t slide,
         if (!RCRead64(o->allproc + slide, &raw, error,
                       @"allproc.lh_first")) return NO;
         uint64_t proc = RCPointerForAccess(raw);
+        RCDebugLog(@"RC allproc raw=0x%016llx resolved=0x%016llx",
+                   raw, proc);
         for (unsigned index = 0; index < 4096 && RCIsKernelPointer(proc);
              ++index) {
             uint32_t pid = UINT32_MAX;
             if (!RCRead32(proc + o->proc_pid, &pid, error,
                           @"proc.p_pid")) return NO;
+            RCDebugLog(@"RC allproc[%u] proc=0x%016llx pid=%u", index, proc, pid);
             if (pid == (uint32_t)wanted) {
                 *procOut = proc;
                 return YES;
@@ -2581,6 +2598,7 @@ static BOOL RCRunDuoRemoteCall(const RCDuoAnimSpeedOptions *animOptions,
     RCDuoExceptionMessage returnException = {0};
     BOOL success = NO;
 
+    gRCDuoDebugLogger = logger;
     RCLog(logger, @"RC DUO BEGIN target=%s slide=0x%016llx",
           requestedTargetName, info.kernelSlide);
     if (progress) progress(0);
