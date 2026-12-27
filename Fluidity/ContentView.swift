@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var autoRunsRemaining = 0
     @State private var supported = FluidityIsSupportedDevice()
     @State private var showLog = false
+    @State private var logExists = false
 
     private var logFileURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -164,15 +165,25 @@ struct ContentView: View {
                         Text(statusText)
                             .foregroundStyle(phase == .failed ? .red : .primary)
                     }
-                    Button {
-                        showLog = true
-                    } label: {
-                        Label("View Log", systemImage: "doc.text.magnifyingglass")
-                    }
+                }
+            }
+
+            Section {
+                Button {
+                    logExists = FileManager.default.fileExists(atPath: logFileURL.path)
+                    showLog = true
+                } label: {
+                    Label("View Log", systemImage: "doc.text.magnifyingglass")
+                }
+                if logExists {
                     ShareLink(item: logFileURL) {
                         Label("Export Log", systemImage: "square.and.arrow.up")
                     }
                 }
+            } header: {
+                Text("Log")
+            } footer: {
+                Text("Documents/Fluidity.log is flushed after every line. Export it after a failed apply or a reboot — it stays on disk across reboots.")
             }
 
             Section {
@@ -188,6 +199,7 @@ struct ContentView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             supported = FluidityIsSupportedDevice()
+            logExists = FileManager.default.fileExists(atPath: logFileURL.path)
             applyArgumentOverrides()
             if CommandLine.arguments.contains("--auto-run") {
                 // Give the first frame a moment to render before starting.
